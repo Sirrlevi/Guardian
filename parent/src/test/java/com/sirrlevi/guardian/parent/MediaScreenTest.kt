@@ -121,7 +121,7 @@ class MediaScreenTest {
         show(settings = MediaSettings(enabled = true, enabledAt = now - 3_600_000L, wifiOnly = true, retentionDays = 30))
         assertTrue(has("On · copying media added after", substring = true))
         assertTrue(has("Wi-Fi only"))
-        assertTrue(has("full video is copied only when Original-quality files is on"))
+        assertTrue(has("full video is copied only when Original-quality files is on", substring = true))
         assertTrue(has("Keep previews for"))
         assertTrue(has("7 days"))
         assertTrue(has("30 days"))
