@@ -40,7 +40,7 @@ class FirebaseStorageRest(private val bucket: String) {
         require(sizeBytes in 1..MAX_ORIGINAL_BYTES) { "The original file exceeds Guardian's 250 MB backup limit." }
         require(contentType.startsWith("image/") || contentType.startsWith("video/")) { "Only image and video files can be backed up." }
 
-        val start = URL("$BASE?name=${encode(objectPath)}").openConnection() as HttpURLConnection
+        val start = URL("$BASE?uploadType=resumable&name=${encode(objectPath)}").openConnection() as HttpURLConnection
         val uploadUrl: String
         try {
             start.requestMethod = "POST"
