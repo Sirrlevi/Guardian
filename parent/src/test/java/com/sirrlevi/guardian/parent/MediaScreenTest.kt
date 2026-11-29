@@ -155,6 +155,16 @@ class MediaScreenTest {
         assertTrue(has("has not picked up the new setting yet", substring = true))
     }
 
+    @Test fun missingStorageConfigurationExplainsBlazeAndKeepsPreviewBackupAvailable() {
+        show(
+            settings = MediaSettings(enabled = true, originals = true),
+            status = status(enabled = true, waiting = "storage")
+        )
+        assertTrue(has("Blaze plan", substring = true))
+        assertTrue(has("usage can incur charges", substring = true))
+        assertTrue(has("Small previews can still sync", substring = true))
+    }
+
     @Test fun noReportYetFromAnOldChildAppIsStated() {
         show(settings = MediaSettings(enabled = true), status = null)
         assertTrue(has("No report yet"))
