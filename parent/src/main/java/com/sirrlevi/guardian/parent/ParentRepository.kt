@@ -138,13 +138,27 @@ class ParentRepository(context: Context) {
         return try { android.util.Base64.decode(base64, android.util.Base64.DEFAULT) } catch (_: IllegalArgumentException) { null }
     }
 
-    /** Deletes the preview copy and tells the child never to back that file up again. The original stays on the phone. */
-    fun deleteMedia(session: GuardianSession, deviceId: String, key: String) {
+    /** Downloads the full original binary to cache without decoding it or loading it into memory. */
+    fun fetchMediaOriginalToFile(session: GuardianSession, item: MediaItem): File? {
+        val path = item.originalPath ?: return null
+        val storage = com.sirrlevi.guardian.core.FirebaseStorageRest(BuildConfig.FIREBASE_STORAGE_BUCKET)
+        val extension = item.name.substringAfterLast('.', "").takeIf { it.matches(Regex("[A-Za-z0-9]{1,8}")) } ?: "bin"
+        val destination = File(app.cacheDir, "guardian-original-${item.key}.$extension")
+        return storage.downloadToFile(session, path, destination, item.sizeBytes)
+    }
+
+    /** Deletes both the preview and optional original, then tombstones the item so the phone does not upload it again. */
+    fun deleteMedia(session: GuardianSession, deviceId: String, item: MediaItem) {
         // Tombstone first: if it fails nothing is removed and the parent sees the error; if a later step fails the
         // phone still knows never to back this file up again.
-        api.put(GuardianPaths.mediaDeleted(session.uid, deviceId) + "/" + key, com.google.gson.JsonPrimitive(System.currentTimeMillis()), session)
-        api.delete(GuardianPaths.mediaBlob(session.uid, deviceId, key), session)
-        api.delete(GuardianPaths.mediaItem(session.uid, deviceId, key), session)
+        api.put(GuardianPaths.mediaDeleted(session.uid, deviceId) + "/" + item.key, com.google.gson.JsonPrimitive(System.currentTimeMillis()), session)
+        val original = item.originalPath
+        if (original != null) {
+            val storage = com.sirrlevi.guardian.core.FirebaseStorageRest(BuildConfig.FIREBASE_STORAGE_BUCKET)
+            if (storage.isConfigured()) storage.delete(session, original)
+        }
+        api.delete(GuardianPaths.mediaBlob(session.uid, deviceId, item.key), session)
+        api.delete(GuardianPaths.mediaItem(session.uid, deviceId, item.key), session)
     }
 
     // ------------------------------------------------------------ screen sharing
