@@ -65,7 +65,7 @@ class ScreenPreviewScreenTest {
         assertTrue(has("Screen preview"))
         assertTrue(has("Only with your child's OK, every time"))
         assertTrue(has("every time", substring = true))
-        assertTrue(has("show as black", substring = true))
+        assertTrue(has("Protected screens remain unavailable", substring = true))
     }
 
     @Test fun whenNothingIsSharedOnlyAskingIsOffered() {
