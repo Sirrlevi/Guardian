@@ -557,7 +557,10 @@ private fun MediaViewer(vm: ParentViewModel, item: MediaItem, deviceName: String
                         style = MaterialTheme.typography.bodySmall, color = gColors.warning
                     )
                     else -> Text(
-                        "Only the preview copy is available. Enable Original-quality files in backup settings for future uploads.",
+                        if (vm.mediaSettings.originals)
+                            "Original-quality backup is enabled. The original may still be waiting for the Child phone to sync or for Firebase Storage to be configured."
+                        else
+                            "Only the preview copy is available. Enable Original-quality files in backup settings for future uploads.",
                         style = MaterialTheme.typography.bodySmall, color = gColors.muted
                     )
                 }
