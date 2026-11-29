@@ -5,12 +5,25 @@ service firebase.storage {
     // The parent account UID is the family ID; the child account UID is the device ID.
     match /families/{familyId}/devices/{deviceId}/media-originals/{mediaKey} {
       allow read: if request.auth != null && request.auth.uid == familyId;
-      allow create, update: if request.auth != null
-        && request.auth.uid == deviceId
-        && request.resource.size > 0
-        && request.resource.size <= 250 * 1024 * 1024
-        && (request.resource.contentType.matches('image/.*') || request.resource.contentType.matches('video/.*'));
-      allow delete: if request.auth != null && request.auth.uid == familyId;
+      // Cloud Storage rules expose read/write (not separate create/update/delete methods).
+      // A child may create/replace an original under its own device UID, but cannot delete it.
+      // Only the family owner may delete; uploads are restricted by size and MIME type.
+      allow write: if request.auth != null && (
+        (
+          request.auth.uid == deviceId
+          && request.resource != null
+          && request.resource.size > 0
+          && request.resource.size <= 250 * 1024 * 1024
+          && (
+            request.resource.contentType.matches('image/.*')
+            || request.resource.contentType.matches('video/.*')
+          )
+        )
+        || (
+          request.auth.uid == familyId
+          && request.resource == null
+        )
+      );
     }
 
     // Everything else remains denied by default.
