@@ -253,7 +253,7 @@ fun TodayScreen(vm: ChildViewModel, padding: PaddingValues, goTab: (ChildTab) ->
                 Text("Only if you turn on Message previews (Protection tab): the sender and preview text of chat notifications, as Android shows them. Not full chats.",
                     style = MaterialTheme.typography.bodySmall, color = kc.muted)
                 Spacer(Modifier.height(6.dp))
-                Text("Only if your parent turns on photo backup and you allow photo access: smaller preview copies of new photos and one picture from each new video.",
+                Text("Only if your parent turns on photo backup and you allow photo access: smaller previews of new photos and video frames. If Original-quality files is enabled too, the original photo/video file is also uploaded to your family's private Guardian storage.",
                     style = MaterialTheme.typography.bodySmall, color = kc.muted)
                 Spacer(Modifier.height(6.dp))
                 Text("Guardian never uses your camera or microphone. Every permission it asks for is listed in the Protection tab.",
