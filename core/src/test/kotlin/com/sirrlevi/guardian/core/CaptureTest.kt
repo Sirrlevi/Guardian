@@ -214,23 +214,31 @@ class CaptureTest {
     }
 
     @Test fun headlineSharingAllowsShotsLiveAndStop() {
-        val s = CaptureState(CaptureStatus.ACTIVE, "s", now, now + CapturePolicy.SESSION_MAX_MS, heartbeat = now)
+        val s = CaptureState(CaptureStatus.ACTIVE, "s", now, 0L, heartbeat = now)
         val v = CaptureView.of(s, now + 4_000L)
         assertEquals(CaptureHeadline.SHARING, v.headline)
         assertTrue(v.canShot); assertTrue(v.canLive); assertTrue(v.canStop); assertFalse(v.canAsk)
     }
 
     @Test fun aSilentPhoneIsNotReportedAsSharing() {
-        val s = CaptureState(CaptureStatus.ACTIVE, "s", now, now + CapturePolicy.SESSION_MAX_MS, heartbeat = now)
+        val s = CaptureState(CaptureStatus.ACTIVE, "s", now, 0L, heartbeat = now)
         val v = CaptureView.of(s, now + CapturePolicy.STATE_STALE_MS + 1L)
         assertEquals(CaptureHeadline.NOT_RESPONDING, v.headline)
         assertFalse("no screenshot button for a phone that is not answering", v.canShot)
         assertTrue(v.canStop)
     }
 
-    @Test fun aSessionPastItsLimitCountsAsEndedEvenIfTheStateIsOld() {
-        val s = CaptureState(CaptureStatus.ACTIVE, "s", now, now + CapturePolicy.SESSION_MAX_MS, heartbeat = now)
-        val v = CaptureView.of(s, now + CapturePolicy.SESSION_MAX_MS + CapturePolicy.CLOCK_SKEW_MS + 1L)
+    @Test fun activeSessionWithoutExpiryDoesNotAcquireAGuessedTimeout() {
+        val s = CaptureState(CaptureStatus.ACTIVE, "s", now, 0L, heartbeat = now)
+        val v = CaptureView.of(s, now + 24 * 60 * 60_000L)
+        assertEquals(CaptureHeadline.SHARING, v.headline)
+        assertNull(v.reason)
+        assertTrue(v.canShot)
+    }
+
+    @Test fun legacySessionExpiryIsStillUnderstoodDuringUpgrade() {
+        val s = CaptureState(CaptureStatus.ACTIVE, "s", now, now + 5_000L, heartbeat = now)
+        val v = CaptureView.of(s, now + 5_000L + CapturePolicy.CLOCK_SKEW_MS + 1L)
         assertEquals(CaptureHeadline.ENDED, v.headline)
         assertEquals(CaptureReasons.TIMEOUT, v.reason)
         assertFalse(v.canShot)
@@ -255,7 +263,7 @@ class CaptureTest {
     }
 
     @Test fun sharingIsBoundedAndPreviewIsSmall() {
-        assertTrue(CapturePolicy.SESSION_MAX_MS <= 60 * 60_000L)
+        assertEquals("new sessions have no Guardian-imposed timer", 0L, CapturePolicy.SESSION_MAX_MS)
         assertTrue(CapturePolicy.LIVE_EDGE < CapturePolicy.SHOT_EDGE)
         assertTrue(CapturePolicy.LIVE_QUALITY < CapturePolicy.SHOT_QUALITY)
         assertTrue("preview never faster than every two seconds", CapturePolicy.LIVE_INTERVAL_MS >= 2_000L)
