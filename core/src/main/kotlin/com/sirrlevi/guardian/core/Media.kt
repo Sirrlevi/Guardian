@@ -159,7 +159,9 @@ data class MediaItem(
     /** Tiny base64 JPEG for the grid. */
     val thumb: String?,
     /** Full original stored as a binary Cloud Storage object; null when only the preview exists. */
-    val originalPath: String? = null
+    val originalPath: String? = null,
+    /** Why original upload was unavailable; preview backup may still have succeeded. */
+    val originalError: String? = null
 )
 
 object MediaCodec {
@@ -179,6 +181,7 @@ object MediaCodec {
         addProperty("cn", i.chunks)
         if (i.thumb != null) addProperty("th", i.thumb)
         if (i.originalPath != null) addProperty("op", i.originalPath)
+        if (i.originalError != null) addProperty("oe", i.originalError)
     }
 
     fun fromJson(key: String, o: JsonObject): MediaItem? = try {
@@ -198,7 +201,8 @@ object MediaCodec {
             previewBytes = o.get("pb")?.asInt ?: 0,
             chunks = o.get("cn")?.asInt ?: 0,
             thumb = o.get("th")?.asString,
-            originalPath = o.get("op")?.asString?.takeIf { it.isNotBlank() }
+            originalPath = o.get("op")?.asString?.takeIf { it.isNotBlank() },
+            originalError = o.get("oe")?.asString?.takeIf { it.isNotBlank() }
         )
     } catch (_: Exception) { null }
 }
@@ -269,6 +273,38 @@ object MediaStatusCodec {
                 lastError = o.get("err")?.asString
             )
         } catch (_: Exception) { null }
+    }
+}
+
+object MediaOriginalPlanner {
+    /**
+     * Original uploads are a separate opt-in lane. They are attempted only for media whose preview metadata
+     * already exists, so the Parent can discover the item before a large binary transfer starts.
+     * Previously backed-up previews are included when the parent later enables originals.
+     */
+    fun plan(
+        found: List<MediaCandidate>,
+        settings: MediaSettings,
+        previewStored: Set<String>,
+        originalStored: Set<String>,
+        deleted: Set<String>,
+        attempts: Map<String, Int>,
+        limit: Int = MediaPlanner.MAX_PER_RUN,
+        now: Long = System.currentTimeMillis()
+    ): List<MediaCandidate> {
+        if (!settings.enabled || !settings.originals || settings.enabledAt <= 0L) return emptyList()
+        return found.asSequence()
+            .filter { (it.kind == MediaKind.IMAGE && settings.images) || (it.kind == MediaKind.VIDEO && settings.videos) }
+            .filter { it.addedMs >= settings.enabledAt }
+            .map { it to MediaIds.key(it) }
+            .distinctBy { it.second }
+            .filter { it.second in previewStored }
+            .filter { it.second !in originalStored && it.second !in deleted && (attempts[it.second] ?: 0) < MediaPlanner.MAX_ATTEMPTS }
+            .filter { MediaPlanner.expired(listOf(it.second), settings, now).isEmpty() }
+            .sortedByDescending { it.first.addedMs }
+            .take(limit.coerceAtLeast(0))
+            .map { it.first }
+            .toList()
     }
 }
 
