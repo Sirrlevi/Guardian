@@ -297,7 +297,7 @@ private fun HonestyNote(name: String) {
                 Spacer(Modifier.height(2.dp))
                 Text(
                     "Previews are kept small in the family database. When Original-quality files is enabled separately, Guardian also uploads unchanged photo/video originals to the family's private Firebase Storage bucket. " +
-                        "Only shared-media files visible to Android's granted permission are included. Only media added after backup was enabled is considered, and $name can see and revoke media access."",
+                        "Only shared-media files visible to Android's granted permission are included. Only media added after backup was enabled is considered, and $name can see and revoke media access.",
                     style = MaterialTheme.typography.bodySmall, color = gColors.muted
                 )
             }
