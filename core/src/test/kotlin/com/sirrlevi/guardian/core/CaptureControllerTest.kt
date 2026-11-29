@@ -160,12 +160,15 @@ class CaptureControllerTest {
         assertEquals(0, host.shotCalls)
     }
 
-    @Test fun approvalStartsASessionThatEndsByItself() {
+    @Test fun approvedSessionHasNoGuardianImposedExpiry() {
         approve()
         assertEquals(CaptureStatus.ACTIVE, c.state.status)
-        assertEquals(now + CapturePolicy.SESSION_MAX_MS, c.state.expiresAt)
+        assertEquals(0L, c.state.expiresAt)
         assertEquals(720, c.state.width)
         assertEquals("approved", store.events.last().kind)
+        now += 6 * 60 * 60_000L
+        c.poll()
+        assertEquals("an approved session remains active until an explicit/platform end", CaptureStatus.ACTIVE, c.state.status)
     }
 
     @Test fun approvalAfterTheParentCancelledDoesNotStartCapture() {
@@ -347,13 +350,14 @@ class CaptureControllerTest {
         assertEquals(CaptureReasons.NETWORK, c.state.reason)
     }
 
-    @Test fun theSessionEndsAtItsTimeLimit() {
-        approve()
-        now += CapturePolicy.SESSION_MAX_MS
+    @Test fun anOldPersistedSessionStillHonorsItsLegacyExpiry() {
+        val expiresAt = now + 30 * 60_000L
+        store.dbState = CaptureState(CaptureStatus.ACTIVE, "legacy-session", now, expiresAt, heartbeat = now)
+        c.poll()
+        now = expiresAt + 1L
         c.poll()
         assertEquals(CaptureStatus.ENDED, c.state.status)
         assertEquals(CaptureReasons.TIMEOUT, c.state.reason)
-        assertEquals(1, host.stops)
     }
 
     @Test fun parentStopEndsTheSessionAndRemovesTheLiveFrame() {
