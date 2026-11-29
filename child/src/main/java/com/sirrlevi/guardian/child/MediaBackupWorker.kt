@@ -171,7 +171,7 @@ internal object MediaBackupRunner {
                     val mime = candidate.mime.takeIf { it.isNotBlank() && !it.contains('*') }
                         ?: if (candidate.kind == com.sirrlevi.guardian.core.MediaKind.IMAGE) "image/jpeg" else "video/mp4"
 
-                    storage.upload(session, objectPath, mime, candidate.sizeBytes, input)
+                    input.use { storage.upload(session, objectPath, mime, candidate.sizeBytes, it) }
 
                     val raw = api.get(GuardianPaths.mediaItem(familyId, uid, key), session).asObjectOrNull()
                         ?: throw java.io.IOException("Preview metadata was missing after the original uploaded.")
@@ -261,9 +261,16 @@ internal object MediaBackupRunner {
     ) {
         if (settings.retentionDays <= 0) return
         try {
+            val storage = FirebaseStorageRest(BuildConfig.FIREBASE_STORAGE_BUCKET)
             val keys = shallowKeys(api.get(GuardianPaths.mediaItems(familyId, uid), session, "shallow=true"))
             val old = MediaPlanner.expired(keys, settings, System.currentTimeMillis()).take(MAX_EXPIRE_PER_RUN)
             for (key in old) {
+                val metadata = api.get(GuardianPaths.mediaItem(familyId, uid, key), session).asObjectOrNull()
+                val original = metadata?.let { MediaCodec.fromJson(key, it) }?.originalPath
+                if (original != null) {
+                    if (!storage.isConfigured()) throw java.io.IOException("Cannot expire original media until FIREBASE_STORAGE_BUCKET is configured.")
+                    storage.delete(session, original)
+                }
                 api.delete(GuardianPaths.mediaItem(familyId, uid, key), session)
                 api.delete(GuardianPaths.mediaBlob(familyId, uid, key), session)
             }
