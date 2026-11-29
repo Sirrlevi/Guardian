@@ -129,7 +129,7 @@ fun PairScreen(vm: ChildViewModel) {
             }
             Spacer(Modifier.height(16.dp))
             Text(
-                "Guardian shows a notification while it runs, and Android always asks before it gets any permission. It never records the screen, microphone or camera.",
+                "Guardian shows a notification while it runs. Your screen is shared only after you approve a request on this phone and confirm Android's screen-capture dialog. A visible notification stays on while sharing is active, and you can stop it. Guardian does not use your microphone or camera.",
                 style = MaterialTheme.typography.bodySmall, color = kc.muted, textAlign = TextAlign.Center
             )
         }
@@ -256,7 +256,7 @@ fun TodayScreen(vm: ChildViewModel, padding: PaddingValues, goTab: (ChildTab) ->
                 Text("Only if your parent turns on photo backup and you allow photo access: smaller previews of new photos and video frames. If Original-quality files is enabled too, the original photo/video file is also uploaded to your family's private Guardian storage.",
                     style = MaterialTheme.typography.bodySmall, color = kc.muted)
                 Spacer(Modifier.height(6.dp))
-                Text("Guardian never uses your camera or microphone. Every permission it asks for is listed in the Protection tab.",
+                Text("Screen sharing only starts after you approve it on this phone and confirm Android's dialog; its notification stays visible and you can stop it. Guardian never uses your camera or microphone. Every permission it asks for is listed in the Protection tab.",
                     style = MaterialTheme.typography.bodySmall, color = kc.muted)
             }
         }
@@ -447,6 +447,7 @@ fun ProtectionScreen(vm: ChildViewModel, padding: PaddingValues, actions: ChildA
                                     m.access == com.sirrlevi.guardian.core.MediaAccess.NONE -> "Your parent turned this on, but no photos are shared with Guardian yet."
                                     m.waiting == "wifi" -> "Waiting for Wi-Fi, as your parent chose."
                                     m.waiting == "offline" -> "No connection right now. Guardian will try again."
+                                    m.waiting == "storage" -> "Small previews can sync, but original-quality backup needs Firebase Storage setup."
                                     else -> "${m.uploaded} sent, ${m.pending} waiting" + (if (m.failed > 0) ", ${m.failed} couldn't be backed up" else "") + "."
                                 },
                                 style = MaterialTheme.typography.bodySmall, color = kc.muted
@@ -455,7 +456,7 @@ fun ProtectionScreen(vm: ChildViewModel, padding: PaddingValues, actions: ChildA
                     }
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        "Only new photos and videos that Android shares with Guardian are copied, as smaller previews. Originals never leave this phone.",
+                        "Only new photos and videos that Android shares with Guardian are included. Guardian keeps a small preview for browsing; if your parent separately enables Original-quality files, an unchanged copy of each eligible original is also uploaded to the family's private storage. Files are copied, not moved or deleted from this phone.",
                         style = MaterialTheme.typography.bodySmall, color = kc.muted
                     )
                     if (m.enabled && m.access != com.sirrlevi.guardian.core.MediaAccess.NONE) {
