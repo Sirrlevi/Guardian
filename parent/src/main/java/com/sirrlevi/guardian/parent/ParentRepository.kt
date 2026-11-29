@@ -139,8 +139,10 @@ class ParentRepository(context: Context) {
     }
 
     /** Downloads the full original binary to cache without decoding it or loading it into memory. */
-    fun fetchMediaOriginalToFile(session: GuardianSession, item: MediaItem): File? {
+    fun fetchMediaOriginalToFile(session: GuardianSession, deviceId: String, item: MediaItem): File? {
         val path = item.originalPath ?: return null
+        val expected = com.sirrlevi.guardian.core.MediaOriginalPaths.objectPath(session.uid, deviceId, item.key)
+        if (path != expected) throw java.io.IOException("The original file path does not belong to the selected child device.")
         val storage = com.sirrlevi.guardian.core.FirebaseStorageRest(BuildConfig.FIREBASE_STORAGE_BUCKET)
         val extension = item.name.substringAfterLast('.', "").takeIf { it.matches(Regex("[A-Za-z0-9]{1,8}")) } ?: "bin"
         val destination = File(app.cacheDir, "guardian-original-${item.key}.$extension")
