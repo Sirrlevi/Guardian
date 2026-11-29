@@ -509,7 +509,13 @@ private fun MediaViewer(vm: ParentViewModel, item: MediaItem, deviceName: String
         }
     }
 
-    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+    val closeViewer = {
+        originalFile?.delete()
+        originalFile = null
+        onClose()
+    }
+
+    Dialog(onDismissRequest = closeViewer, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(top = 12.dp, bottom = 12.dp)) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
