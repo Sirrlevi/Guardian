@@ -398,7 +398,7 @@ private fun waitingText(s: MediaStatusSnapshot, settings: MediaSettings, name: S
     "disabled" -> if (settings.enabled) "$name's phone has not picked up the new setting yet. It starts when Guardian Child next syncs." else null
     "wifi" -> "Waiting for Wi-Fi. Backup is set not to use mobile data."
     "offline" -> "The phone lost its connection and will retry."
-    "storage" -> "Original-quality backup needs Firebase Storage enabled, its Storage rules published, and FIREBASE_STORAGE_BUCKET supplied to the GitHub Actions build. Small previews can still sync."
+    "storage" -> "Original-quality backup needs a Firebase Storage bucket on the Blaze plan, published Storage rules, and FIREBASE_STORAGE_BUCKET in GitHub Actions. Firebase requires Blaze for Storage; usage can incur charges. Small previews can still sync."
     else -> null
 }
 
