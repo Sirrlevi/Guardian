@@ -118,7 +118,7 @@ object ChildPermissions {
             com.sirrlevi.guardian.core.MediaAccess.NONE -> ""
         }
         return Item("media", "Photos & videos (optional)",
-            "Only if your parent turns on photo backup: Guardian sends smaller preview copies of new photos and videos it is allowed to see to your parent. Originals stay on this phone. You decide what Android shares, and you can stop any time in Android settings.$status",
+            "Only if your parent turns on photo backup: Guardian can send small previews, and if Original-quality files is also enabled, unchanged photos/videos to your family's private Guardian storage. Only files Android lets Guardian see are included. You can revoke photo access in Android settings.$status",
             access != com.sirrlevi.guardian.core.MediaAccess.NONE, false)
     }
 
