@@ -2,6 +2,8 @@ package com.sirrlevi.guardian.parent.ui
 
 import android.graphics.BitmapFactory
 import android.net.Uri
+import java.io.File
+import java.io.FileInputStream
 import android.util.Base64
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -95,11 +97,10 @@ private sealed interface GalleryRow {
 }
 
 /**
- * Optional preview copies of the child's new photos and videos.
+ * Optional preview copies and, when separately enabled, original-quality files from the child's shared gallery.
  *
- * What is stored is a resized picture (and one still frame per video); originals never leave the phone, and
- * this screen says so. Backup is off until the parent turns it on, and whatever the phone cannot do right now
- * (no permission, waiting for Wi-Fi, a failed file) is reported with its reason instead of being hidden.
+ * Previews remain small for fast browsing; original files are stored separately in private Firebase Storage.
+ * Both settings are explicit and off until enabled. Android's granted gallery scope is always respected.
  */
 @Composable
 fun MediaScreen(vm: ParentViewModel, padding: PaddingValues) {
@@ -268,8 +269,8 @@ fun MediaScreen(vm: ParentViewModel, padding: PaddingValues) {
             title = { Text("Turn on photo backup?") },
             text = {
                 Text(
-                    "Guardian will keep a resized preview copy of new photos, and one still frame of new videos, from ${device.name}'s phone. " +
-                        "Originals stay on the phone and older media is not copied. ${device.name} can see that backup is on and can turn off photo access in Android settings at any time."
+                    "Guardian will keep small previews of new photos and video frames from ${device.name}'s shared gallery. Original-quality backup is a separate opt-in setting you can enable afterwards; files are stored privately in Firebase Cloud Storage. " +
+                        "Only media Android lets Guardian access is included, and ${device.name} can revoke media access in Android settings."
                 )
             },
             confirmButton = {
@@ -292,12 +293,11 @@ private fun HonestyNote(name: String) {
             GIconView(GIcon.Shield, gColors.info, size = 22.dp)
             Spacer(Modifier.width(10.dp))
             Column {
-                Text("Preview copies only", style = MaterialTheme.typography.titleSmall)
+                Text("Previews plus optional original files", style = MaterialTheme.typography.titleSmall)
                 Spacer(Modifier.height(2.dp))
                 Text(
-                    "When this is on, Guardian copies a resized version of new photos (and one still frame of each new video) from $name's phone. " +
-                        "Original photos and videos are never uploaded and stay on the phone; original-quality backup needs separate file storage that this app does not have yet. " +
-                        "Only media added after you switch this on is copied, and $name can see that backup is on.",
+                    "Previews are kept small in the family database. When Original-quality files is enabled separately, Guardian also uploads unchanged photo/video originals to the family's private Firebase Storage bucket. " +
+                        "Only shared-media files visible to Android's granted permission are included. Only media added after backup was enabled is considered, and $name can see and revoke media access."",
                     style = MaterialTheme.typography.bodySmall, color = gColors.muted
                 )
             }
@@ -331,8 +331,9 @@ private fun SettingsCard(vm: ParentViewModel, s: MediaSettings, onEnable: () -> 
         if (s.enabled) {
             HorizontalDivider(color = gColors.stroke)
             ToggleRow("Photos", null, s.images) { on -> vm.updateMediaSettings { it.copy(images = on) } }
-            ToggleRow("Videos", "A still frame only; the video file is not copied", s.videos) { on -> vm.updateMediaSettings { it.copy(videos = on) } }
-            ToggleRow("Wi-Fi only", "Don't use mobile data for backup", s.wifiOnly) { on -> vm.updateMediaSettings { it.copy(wifiOnly = on) } }
+            ToggleRow("Videos", "Saves a preview frame; the full video is copied only when Original-quality files is on", s.videos) { on -> vm.updateMediaSettings { it.copy(videos = on) } }
+            ToggleRow("Original-quality files", "Upload unchanged photos/videos to private Cloud Storage. Up to 250 MB per file; uses storage and data.", s.originals) { on -> vm.updateMediaSettings { it.copy(originals = on) } }
+            ToggleRow("Wi-Fi only", "Don't use mobile data for previews or original files", s.wifiOnly) { on -> vm.updateMediaSettings { it.copy(wifiOnly = on) } }
             Spacer(Modifier.height(6.dp))
             Text("Keep previews for", style = MaterialTheme.typography.titleSmall)
             Spacer(Modifier.height(8.dp))
@@ -397,6 +398,7 @@ private fun waitingText(s: MediaStatusSnapshot, settings: MediaSettings, name: S
     "disabled" -> if (settings.enabled) "$name's phone has not picked up the new setting yet. It starts when Guardian Child next syncs." else null
     "wifi" -> "Waiting for Wi-Fi. Backup is set not to use mobile data."
     "offline" -> "The phone lost its connection and will retry."
+    "storage" -> "Original-quality backup needs Firebase Storage enabled, its Storage rules published, and FIREBASE_STORAGE_BUCKET supplied to the GitHub Actions build. Small previews can still sync."
     else -> null
 }
 
