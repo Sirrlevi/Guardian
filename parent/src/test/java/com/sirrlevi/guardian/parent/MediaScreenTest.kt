@@ -29,8 +29,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * The Shared media screen must say what it really stores (preview copies), ask before switching backup on,
- * and report what the phone cannot do instead of hiding it.
+ * The Shared media screen distinguishes small preview copies from optional original-quality backup,
+ * asks before switching backup on, and reports unavailable storage honestly.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "w411dp-h2400dp-xxhdpi")
@@ -49,12 +49,13 @@ class MediaScreenTest {
 
     private fun item(
         n: Int, kind: MediaKind = MediaKind.IMAGE, ageMs: Long = 10_000L, status: MediaStatus = MediaStatus.OK,
-        reason: String? = null, durationMs: Long = 0L
+        reason: String? = null, durationMs: Long = 0L, originalPath: String? = null, originalError: String? = null
     ) = MediaItem(
         key = String.format("%010d_%020x", (now - ageMs - n * 1_000L) / 1000L, n), kind = kind,
         name = if (kind == MediaKind.VIDEO) "VID_$n.mp4" else "IMG_$n.jpg", mime = if (kind == MediaKind.VIDEO) "video/mp4" else "image/jpeg",
         sizeBytes = 3_400_000L, createdMs = now - ageMs - n * 1_000L, width = 4000, height = 3000, durationMs = durationMs,
-        uploadedMs = now, status = status, reason = reason, previewBytes = 180_000, chunks = 1, thumb = null
+        uploadedMs = now, status = status, reason = reason, previewBytes = 180_000, chunks = 1, thumb = null,
+        originalPath = originalPath, originalError = originalError
     )
 
     private fun status(
@@ -80,11 +81,11 @@ class MediaScreenTest {
     private fun hasDescription(text: String, substring: Boolean = false) =
         rule.onAllNodesWithContentDescription(text, substring = substring).fetchSemanticsNodes().isNotEmpty()
 
-    @Test fun saysPreviewCopiesOnlyAndThatOriginalsStayOnThePhone() {
+    @Test fun explainsPreviewsAndOptionalOriginalBackupSeparately() {
         show()
-        assertTrue(has("Preview copies only"))
-        assertTrue(has("never uploaded", substring = true))
-        assertTrue(has("original-quality backup needs separate file storage", substring = true))
+        assertTrue(has("Previews plus optional original files"))
+        assertTrue(has("Original-quality files is enabled separately", substring = true))
+        assertTrue(has("private Firebase Storage bucket", substring = true))
     }
 
     @Test fun backupIsOffByDefaultAndSaysNothingIsCopied() {
@@ -100,7 +101,7 @@ class MediaScreenTest {
         rule.onNodeWithText("Back up new photos & videos").performClick()
         rule.waitForIdle()
         assertTrue(has("Turn on photo backup?"))
-        assertTrue("explains originals stay and the child can see it", has("Originals stay on the phone", substring = true))
+        assertTrue("explains the separate opt-in original backup", has("Original-quality backup is a separate opt-in setting", substring = true))
         rule.onNodeWithText("Cancel").performClick()
         rule.waitForIdle()
         assertFalse(has("Turn on photo backup?"))
@@ -120,7 +121,7 @@ class MediaScreenTest {
         show(settings = MediaSettings(enabled = true, enabledAt = now - 3_600_000L, wifiOnly = true, retentionDays = 30))
         assertTrue(has("On · copying media added after", substring = true))
         assertTrue(has("Wi-Fi only"))
-        assertTrue(has("A still frame only; the video file is not copied"))
+        assertTrue(has("full video is copied only when Original-quality files is on", substring = true))
         assertTrue(has("Keep previews for"))
         assertTrue(has("7 days"))
         assertTrue(has("30 days"))
@@ -212,24 +213,44 @@ class MediaScreenTest {
         assertFalse("a failed file is not shown as a backed-up tile", has("Previews loaded: 2", substring = true))
     }
 
-    @Test fun openingATileShowsItsDetailsAndOffersSaveAndDelete() {
+    @Test fun openingATileShowsPreviewAndSaysOriginalIsNotBackedUpYet() {
         show(items = listOf(item(1)))
         rule.onAllNodesWithContentDescription("Photo from", substring = true)[0].performClick()
         rule.waitForIdle()
         assertTrue(has("Preview copy (", substring = true))
-        assertTrue(has("stays on Aarav's phone", substring = true))
+        assertTrue(has("Original size:", substring = true))
         assertTrue(has("4000×3000", substring = true))
-        assertTrue("no session in the test, so the full preview is honestly unavailable", has("The full preview couldn't be loaded", substring = true))
+        assertTrue("no session in the test, so the full preview is honestly unavailable", has("The preview couldn't be loaded", substring = true))
+        assertTrue(has("Only the preview copy is available", substring = true))
         assertTrue(has("Save preview"))
+        assertFalse(has("Download original"))
         assertTrue(has("Delete"))
         assertTrue(has("Close"))
+    }
+
+    @Test fun originalBackedUpItemOffersSeparateOriginalDownload() {
+        val original = item(1, originalPath = "families/f/devices/d/media-originals/example")
+        show(items = listOf(original))
+        rule.onAllNodesWithContentDescription("Photo from", substring = true)[0].performClick()
+        rule.waitForIdle()
+        assertTrue(has("Original-quality photo is backed up", substring = true))
+        assertTrue(has("Download original"))
+        assertTrue(has("Save preview"))
+    }
+
+    @Test fun originalBackupFailureIsShownWithoutHidingThePreview() {
+        show(items = listOf(item(1, originalError = "Bucket is not configured")))
+        rule.onAllNodesWithContentDescription("Photo from", substring = true)[0].performClick()
+        rule.waitForIdle()
+        assertTrue(has("Original backup failed: Bucket is not configured", substring = true))
+        assertTrue(has("Save preview"))
     }
 
     @Test fun videoViewerSaysItIsOnlyAStillFrame() {
         show(items = listOf(item(1, MediaKind.VIDEO, durationMs = 65_000L)))
         rule.onAllNodesWithContentDescription("Video from", substring = true)[0].performClick()
         rule.waitForIdle()
-        assertTrue(has("This is one still frame from a 1:05 video. The video itself is not backed up.", substring = true))
+        assertTrue(has("This preview is one still frame from a 1:05 video. The full video is not backed up yet.", substring = true))
     }
 
     @Test fun deleteAsksForConfirmationAndCancelKeepsTheItem() {
@@ -238,11 +259,11 @@ class MediaScreenTest {
         rule.waitForIdle()
         rule.onNodeWithText("Delete").performClick()
         rule.waitForIdle()
-        assertTrue(has("Delete this preview?"))
-        assertTrue(has("The original stays on Aarav's phone", substring = true))
+        assertTrue(has("Delete this backup?"))
+        assertTrue(has("does not delete the copy on Aarav's phone", substring = true))
         rule.onNodeWithText("Cancel").performClick()
         rule.waitForIdle()
-        assertFalse(has("Delete this preview?"))
+        assertFalse(has("Delete this backup?"))
         assertTrue("item still there", has("Save preview"))
     }
 

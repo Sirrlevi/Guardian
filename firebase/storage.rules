@@ -1,0 +1,30 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    // Binary originals only. RTDB continues to hold small thumbnails, previews and metadata.
+    // The parent account UID is the family ID; the child account UID is the device ID.
+    match /families/{familyId}/devices/{deviceId}/media-originals/{mediaKey} {
+      // The family owner can fetch originals; listing is not needed by the app.
+      allow get: if request.auth != null && request.auth.uid == familyId;
+
+      // The paired child account may create or replace an original only under its own device UID.
+      // Keep size and MIME validation on both create and update.
+      allow create, update: if request.auth != null
+        && request.auth.uid == deviceId
+        && request.resource != null
+        && request.resource.size > 0
+        && request.resource.size <= 250 * 1024 * 1024
+        && (
+          request.resource.contentType.matches('image/.*')
+          || request.resource.contentType.matches('video/.*')
+        );
+
+      // The family owner can delete from Parent; the child can delete its own expired originals
+      // as part of the configured retention policy.
+      allow delete: if request.auth != null
+        && (request.auth.uid == familyId || request.auth.uid == deviceId);
+    }
+
+    // Everything else remains denied by default.
+  }
+}

@@ -3,6 +3,8 @@ name: Android Build and Release
 on:
   push:
     branches: [main, master]
+  pull_request:
+    branches: [main]
   workflow_dispatch:
     inputs:
       signing_selftest:
@@ -60,6 +62,7 @@ jobs:
         env:
           FIREBASE_API_KEY: ${{ secrets.FIREBASE_API_KEY }}
           FIREBASE_DATABASE_URL: ${{ secrets.FIREBASE_DATABASE_URL }}
+          FIREBASE_STORAGE_BUCKET: ${{ secrets.FIREBASE_STORAGE_BUCKET }}
         run: |
           # Robolectric downloads an Android jar from Maven Central on a cold cache, and Maven Central sometimes
           # answers HTTP 429 (rate limit). Retry only for that infrastructure error, never for real test failures.
@@ -85,6 +88,7 @@ jobs:
         env:
           FIREBASE_API_KEY: ${{ secrets.FIREBASE_API_KEY }}
           FIREBASE_DATABASE_URL: ${{ secrets.FIREBASE_DATABASE_URL }}
+          FIREBASE_STORAGE_BUCKET: ${{ secrets.FIREBASE_STORAGE_BUCKET }}
         run: |
           gradle --no-daemon :parent:lintDebug :child:lintDebug
 
@@ -156,6 +160,7 @@ jobs:
         env:
           FIREBASE_API_KEY: ${{ secrets.FIREBASE_API_KEY }}
           FIREBASE_DATABASE_URL: ${{ secrets.FIREBASE_DATABASE_URL }}
+          FIREBASE_STORAGE_BUCKET: ${{ secrets.FIREBASE_STORAGE_BUCKET }}
           SECRET_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           SECRET_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           SECRET_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
@@ -253,7 +258,7 @@ jobs:
           retention-days: 3
 
       - name: Publish debug build as a pre-release (testing only)
-        if: steps.signing.outputs.ready != 'true'
+        if: github.event_name == 'push' && steps.signing.outputs.ready != 'true'
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -276,7 +281,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Publish latest signed APK release
-        if: steps.signing.outputs.ready == 'true' && steps.signing.outputs.selftest != 'true'
+        if: github.event_name == 'push' && steps.signing.outputs.ready == 'true' && steps.signing.outputs.selftest != 'true'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: guardian-v1.0.${{ github.run_number }}
@@ -294,7 +299,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Summarize published release
-        if: steps.signing.outputs.ready == 'true' && steps.signing.outputs.selftest != 'true'
+        if: github.event_name == 'push' && steps.signing.outputs.ready == 'true' && steps.signing.outputs.selftest != 'true'
         run: |
           {
             echo "### Signed release published"

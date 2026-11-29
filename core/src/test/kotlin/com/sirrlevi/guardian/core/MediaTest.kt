@@ -27,7 +27,7 @@ class MediaTest {
     }
 
     @Test fun settingsRoundTripAndRetentionIsClampedToTheOffered() {
-        val s = MediaSettings(true, false, 90, images = true, videos = false, enabledAt = 5L, updatedAt = 6L)
+        val s = MediaSettings(true, false, 90, images = true, videos = false, originals = true, enabledAt = 5L, updatedAt = 6L)
         assertEquals(s, MediaSettingsCodec.fromJson(MediaSettingsCodec.toJson(s)))
         assertEquals(30, MediaSettingsCodec.fromJson(JsonObject().apply { addProperty("keep", 3) }).retentionDays)
         assertEquals(0, MediaSettingsCodec.fromJson(JsonObject().apply { addProperty("keep", 0) }).retentionDays)
@@ -64,7 +64,11 @@ class MediaTest {
 
     @Test fun itemRoundTripsIncludingFailures() {
         val c = cand()
-        val item = MediaItem(MediaIds.key(c), MediaKind.IMAGE, c.name, c.mime, c.sizeBytes, c.createdMs, 4000, 3000, 0, now, MediaStatus.OK, null, 210_000, 2, "dGh1bWI=")
+        val item = MediaItem(
+            MediaIds.key(c), MediaKind.IMAGE, c.name, c.mime, c.sizeBytes, c.createdMs, 4000, 3000, 0, now,
+            MediaStatus.OK, null, 210_000, 2, "dGh1bWI=", originalPath = "families/f/devices/d/media-originals/${MediaIds.key(c)}",
+            originalError = null
+        )
         assertEquals(item, MediaCodec.fromJson(item.key, MediaCodec.toJson(item)))
         val failed = item.copy(status = MediaStatus.FAILED, reason = MediaFailure.UNREADABLE, previewBytes = 0, chunks = 0, thumb = null)
         assertEquals(failed, MediaCodec.fromJson(failed.key, MediaCodec.toJson(failed)))
@@ -130,6 +134,46 @@ class MediaTest {
         val many = (1..50).map { cand(id = it.toLong(), name = "p$it.jpg", added = now - it * 1000L, created = now - it * 1000L) }
         assertEquals(MediaPlanner.MAX_PER_RUN, MediaPlanner.plan(many, on, emptySet(), emptySet(), emptyMap()).size)
         assertEquals(50, MediaPlanner.pendingCount(many, on, emptySet(), emptySet(), emptyMap()))
+    }
+
+    @Test fun originalPlannerOnlyBacksUpOptedInPreviewItemsAndCanBackfillOlderPreviews() {
+        val a = cand(name = "a.jpg", added = now - day)
+        val b = cand(name = "b.mp4", kind = MediaKind.VIDEO, added = now - day)
+        val c = cand(name = "c.jpg", added = now - day)
+        val stored = setOf(MediaIds.key(a), MediaIds.key(b), MediaIds.key(c))
+        assertTrue(MediaOriginalPlanner.plan(listOf(a, b), on, stored, emptySet(), emptySet(), emptyMap()).isEmpty())
+        val enabled = on.copy(originals = true)
+        assertEquals(
+            listOf("a.jpg", "b.mp4"),
+            MediaOriginalPlanner.plan(listOf(a, b, c), enabled, stored - MediaIds.key(c), emptySet(), emptySet(), emptyMap()).map { it.name }
+        )
+    }
+
+    @Test fun originalPlannerHonoursDeletedStoredAndFailedItemsAndLimit() {
+        val a = cand(name = "a.jpg", added = now - 3_000)
+        val b = cand(name = "b.jpg", added = now - 2_000)
+        val c = cand(name = "c.jpg", added = now - 1_000)
+        val found = listOf(a, b, c)
+        val stored = found.map { MediaIds.key(it) }.toSet()
+        val plan = MediaOriginalPlanner.plan(
+            found, on.copy(originals = true), stored,
+            originalStored = setOf(MediaIds.key(a)),
+            deleted = setOf(MediaIds.key(b)),
+            attempts = mapOf(MediaIds.key(c) to MediaPlanner.MAX_ATTEMPTS)
+        )
+        assertTrue(plan.isEmpty())
+        val many = (1..30).map { cand(id = it.toLong(), name = "o$it.jpg", added = now - it * 1000L, created = now - it * 1000L) }
+        val manyKeys = many.map { MediaIds.key(it) }.toSet()
+        assertEquals(MediaPlanner.MAX_PER_RUN, MediaOriginalPlanner.plan(many, on.copy(originals = true), manyKeys, emptySet(), emptySet(), emptyMap()).size)
+    }
+
+    @Test fun originalObjectPathUsesFamilyDeviceAndValidatedMediaKey() {
+        val key = MediaIds.key(cand())
+        assertEquals("families/family/devices/device/media-originals/$key", MediaOriginalPaths.objectPath("family", "device", key))
+        try {
+            MediaOriginalPaths.objectPath("family", "device", "../bad")
+            throw AssertionError("invalid keys must be rejected")
+        } catch (_: IllegalArgumentException) { }
     }
 
     @Test fun theSameFileFoundTwiceIsPlannedOnce() {

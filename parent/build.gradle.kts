@@ -7,6 +7,7 @@ plugins {
 val buildNumber = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull()?.coerceAtLeast(1) ?: 1
 val firebaseApiKey = providers.gradleProperty("FIREBASE_API_KEY").orElse(providers.environmentVariable("FIREBASE_API_KEY")).getOrElse("")
 val firebaseDatabaseUrl = providers.gradleProperty("FIREBASE_DATABASE_URL").orElse(providers.environmentVariable("FIREBASE_DATABASE_URL")).getOrElse("")
+val firebaseStorageBucket = providers.gradleProperty("FIREBASE_STORAGE_BUCKET").orElse(providers.environmentVariable("FIREBASE_STORAGE_BUCKET")).getOrElse("")
 fun quoted(value: String) = "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
 val signingValues = listOf("ANDROID_KEYSTORE_PASSWORD", "ANDROID_KEY_ALIAS", "ANDROID_KEY_PASSWORD")
 val hasSigning = rootProject.file("guardian-release.jks").exists() &&
@@ -23,6 +24,7 @@ android {
         versionName = "1.0.$buildNumber"
         buildConfigField("String", "FIREBASE_API_KEY", quoted(firebaseApiKey))
         buildConfigField("String", "FIREBASE_DATABASE_URL", quoted(firebaseDatabaseUrl))
+        buildConfigField("String", "FIREBASE_STORAGE_BUCKET", quoted(firebaseStorageBucket))
     }
     buildFeatures {
         buildConfig = true

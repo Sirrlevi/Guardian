@@ -184,9 +184,9 @@ private fun PreviewHonestyNote(name: String) {
             Column {
                 Text("Only with your child's OK, every time", style = MaterialTheme.typography.titleSmall)
                 Text(
-                    "$name has to tap Allow on their phone and confirm Android's own dialog every time. A notification stays visible on the phone while the screen is shared, " +
-                        "with a button to stop. Sessions end by themselves after ${minutes(CapturePolicy.SESSION_MAX_MS)} minutes. " +
-                        "Screens that Android protects (some banking and video apps) can't be captured and show as black. Guardian never works around that.",
+                    "$name has to approve each new sharing session on the phone and confirm Android's own screen-capture dialog. A notification stays visible with a Stop button while sharing is active. " +
+                        "Guardian does not impose a 30-minute timer; sharing ends when the child or parent stops it, Android ends capture, the app/device stops, or the connection is lost for too long. " +
+                        "A fresh Android approval is still required for a new capture session. Protected screens remain unavailable.",
                     style = MaterialTheme.typography.bodySmall, color = gColors.muted
                 )
             }
@@ -213,8 +213,8 @@ private fun headlineDetail(h: CaptureHeadline, s: CaptureState?, reason: String?
     CaptureHeadline.NONE -> "Nothing is being shared. Ask to see the screen and $name gets a request on the phone."
     CaptureHeadline.WAITING -> "The request is on the phone and lapses at ${Formats.timeOfDay(s?.expiresAt ?: 0L)}." +
         if (s != null && !s.notifOk) " Notifications are off on the phone, so $name may not see it. Ask them to open Guardian Child." else ""
-    CaptureHeadline.SHARING -> "Since ${Formats.timeOfDay(s?.since ?: 0L)}. Ends by itself at ${Formats.timeOfDay(s?.expiresAt ?: 0L)}." +
-        if (s != null && s.width > 0) " Picture size ${s.width}×${s.height}." else ""
+    CaptureHeadline.SHARING -> "Sharing since ${Formats.timeOfDay(s?.since ?: 0L)}. No Guardian time limit; the child, parent, Android, or a prolonged connection loss can end it." +
+        if (s != null && s.width > 0) " Capture size ${s.width}×${s.height}." else ""
     CaptureHeadline.NOT_RESPONDING -> "No report from the phone for ${Formats.relative(s?.heartbeat ?: 0L, now).removeSuffix(" ago")}. " +
         "It may be offline, or sharing may have been stopped there. Nothing is captured while it is silent."
     CaptureHeadline.ENDED -> CaptureReasons.text(reason, name)

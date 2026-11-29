@@ -138,13 +138,36 @@ class ParentRepository(context: Context) {
         return try { android.util.Base64.decode(base64, android.util.Base64.DEFAULT) } catch (_: IllegalArgumentException) { null }
     }
 
-    /** Deletes the preview copy and tells the child never to back that file up again. The original stays on the phone. */
-    fun deleteMedia(session: GuardianSession, deviceId: String, key: String) {
-        // Tombstone first: if it fails nothing is removed and the parent sees the error; if a later step fails the
-        // phone still knows never to back this file up again.
-        api.put(GuardianPaths.mediaDeleted(session.uid, deviceId) + "/" + key, com.google.gson.JsonPrimitive(System.currentTimeMillis()), session)
-        api.delete(GuardianPaths.mediaBlob(session.uid, deviceId, key), session)
-        api.delete(GuardianPaths.mediaItem(session.uid, deviceId, key), session)
+    /** Downloads the full original binary to cache without decoding it or loading it into memory. */
+    fun fetchMediaOriginalToFile(session: GuardianSession, deviceId: String, item: MediaItem): File? {
+        val path = item.originalPath ?: return null
+        val expected = com.sirrlevi.guardian.core.MediaOriginalPaths.objectPath(session.uid, deviceId, item.key)
+        if (path != expected) throw java.io.IOException("The original file path does not belong to the selected child device.")
+        val storage = com.sirrlevi.guardian.core.FirebaseStorageRest(BuildConfig.FIREBASE_STORAGE_BUCKET)
+        val extension = item.name.substringAfterLast('.', "").takeIf { it.matches(Regex("[A-Za-z0-9]{1,8}")) } ?: "bin"
+        val destination = File(app.cacheDir, "guardian-original-${item.key}.$extension")
+        return storage.downloadToFile(session, path, destination, item.sizeBytes)
+    }
+
+    /** Deletes both the preview and optional original, then tombstones the item so the phone does not upload it again. */
+    fun deleteMedia(session: GuardianSession, deviceId: String, item: MediaItem) {
+        val original = item.originalPath
+        val storage = if (original != null) {
+            val expected = com.sirrlevi.guardian.core.MediaOriginalPaths.objectPath(session.uid, deviceId, item.key)
+            if (original != expected) throw java.io.IOException("The original file path does not belong to the selected child device.")
+            com.sirrlevi.guardian.core.FirebaseStorageRest(BuildConfig.FIREBASE_STORAGE_BUCKET).also {
+                if (!it.isConfigured()) {
+                    throw java.io.IOException("Cannot delete the original backup because this build has no Firebase Storage bucket configured.")
+                }
+            }
+        } else null
+
+        // Validate all external prerequisites before writing the tombstone. A failed Storage check must
+        // leave the existing preview/item visible and retryable.
+        api.put(GuardianPaths.mediaDeleted(session.uid, deviceId) + "/" + item.key, com.google.gson.JsonPrimitive(System.currentTimeMillis()), session)
+        if (original != null && storage != null) storage.delete(session, original)
+        api.delete(GuardianPaths.mediaBlob(session.uid, deviceId, item.key), session)
+        api.delete(GuardianPaths.mediaItem(session.uid, deviceId, item.key), session)
     }
 
     // ------------------------------------------------------------ screen sharing

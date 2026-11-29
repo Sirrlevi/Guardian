@@ -1,5 +1,6 @@
 package com.sirrlevi.guardian.child
 
+import android.content.ContentUris
 import android.content.Context
 import android.net.ConnectivityManager
 import android.util.Base64
@@ -23,6 +24,9 @@ import com.sirrlevi.guardian.core.MediaCodec
 import com.sirrlevi.guardian.core.MediaFailure
 import com.sirrlevi.guardian.core.MediaIds
 import com.sirrlevi.guardian.core.MediaItem
+import com.sirrlevi.guardian.core.MediaOriginalPaths
+import com.sirrlevi.guardian.core.MediaOriginalPlanner
+import com.sirrlevi.guardian.core.FirebaseStorageRest
 import com.sirrlevi.guardian.core.MediaPlanner
 import com.sirrlevi.guardian.core.MediaSettingsCodec
 import com.sirrlevi.guardian.core.MediaStatus
@@ -89,6 +93,7 @@ internal object MediaBackupRunner {
 
         val settings = MediaSettingsCodec.fromJson(api.get(GuardianPaths.mediaSettings(familyId, uid), session).asObjectOrNull())
         val access = ChildPermissions.mediaAccess(app)
+        val storage = FirebaseStorageRest(BuildConfig.FIREBASE_STORAGE_BUCKET)
 
         fun publish(waiting: String?, pending: Int, error: String? = null) {
             val snapshot = MediaStatusSnapshot(
@@ -100,6 +105,9 @@ internal object MediaBackupRunner {
 
         if (!settings.enabled) { publish("disabled", 0); return Outcome.DONE }
         if (access == MediaAccess.NONE) { publish("permission", 0); return Outcome.DONE }
+        if (settings.originals && !storage.isConfigured()) {
+            publish("storage", state.status()?.pending ?: 0, "Original backup is enabled, but this build has no FIREBASE_STORAGE_BUCKET configured.")
+        }
         if (settings.wifiOnly && isMetered(app)) { publish("wifi", state.status()?.pending ?: 0); return Outcome.DONE }
 
         val found = MediaScanner.scan(app, settings)
@@ -143,11 +151,98 @@ internal object MediaBackupRunner {
             if (++sinceLastPublish >= PUBLISH_EVERY) { sinceLastPublish = 0; publish(null, pending) }
         }
 
+        // Original binaries are independent from preview JPEGs. This also backfills previews already
+        // uploaded by earlier app versions when the parent enables original-quality backup later.
+        if (settings.originals && storage.isConfigured()) {
+            val originalPlan = MediaOriginalPlanner.plan(
+                found, settings, state.stored(), state.originalStored(), deleted, state.originalAttempts()
+            )
+            var originalRemaining = originalPlan.size
+            for (candidate in originalPlan) {
+                val key = MediaIds.key(candidate)
+                val objectPath = MediaOriginalPaths.objectPath(familyId, uid, key)
+                try {
+                    require(candidate.sizeBytes in 1..FirebaseStorageRest.MAX_ORIGINAL_BYTES) {
+                        "Original file is empty or exceeds the 250 MB per-file limit."
+                    }
+                    val uri = ContentUris.withAppendedId(MediaScanner.uriFor(candidate.kind), candidate.mediaStoreId)
+                    val input = app.contentResolver.openInputStream(uri)
+                        ?: throw java.io.IOException("Android could not open the original file.")
+                    val mime = candidate.mime.takeIf { it.isNotBlank() && !it.contains('*') }
+                        ?: if (candidate.kind == com.sirrlevi.guardian.core.MediaKind.IMAGE) "image/jpeg" else "video/mp4"
+
+                    input.use { storage.upload(session, objectPath, mime, candidate.sizeBytes, it) }
+
+                    val raw = api.get(GuardianPaths.mediaItem(familyId, uid, key), session).asObjectOrNull()
+                        ?: throw java.io.IOException("Preview metadata was missing after the original uploaded.")
+                    val existing = MediaCodec.fromJson(key, raw)
+                        ?: throw java.io.IOException("Preview metadata could not be read after the original uploaded.")
+                    api.put(
+                        GuardianPaths.mediaItem(familyId, uid, key),
+                        MediaCodec.toJson(existing.copy(originalPath = objectPath, originalError = null)),
+                        session
+                    )
+                    state.markOriginalStored(key)
+                    originalRemaining--
+                } catch (e: SecurityException) {
+                    val attempt = state.bumpOriginalAttempt(key)
+                    Log.w(TAG, "original media permission was revoked during upload", e)
+                    if (attempt >= MediaPlanner.MAX_ATTEMPTS) {
+                        recordOriginalError(api, session, familyId, uid, key, "Android no longer allows Guardian to read this original.")
+                        originalRemaining--
+                    } else {
+                        publish("permission", pending, "Android photo/video permission changed during original upload.")
+                        return Outcome.MORE
+                    }
+                } catch (e: Exception) {
+                    val attempt = state.bumpOriginalAttempt(key)
+                    val reason = e.message?.take(180) ?: "Original upload failed."
+                    Log.w(TAG, "original media upload failed (attempt $attempt)", e)
+                    if (attempt >= MediaPlanner.MAX_ATTEMPTS) {
+                        recordOriginalError(api, session, familyId, uid, key, reason)
+                        originalRemaining--
+                    } else {
+                        publish("offline", pending, reason)
+                        return Outcome.MORE
+                    }
+                }
+                if (++sinceLastPublish >= PUBLISH_EVERY) {
+                    sinceLastPublish = 0
+                    publish(null, pending)
+                }
+            }
+            if (originalRemaining > 0) {
+                publish(null, pending, "$originalRemaining original file(s) are still waiting for backup.")
+                return Outcome.MORE
+            }
+        }
+
         expireOld(api, session, familyId, uid, settings, state)
 
         val remaining = MediaPlanner.pendingCount(found, settings, state.stored(), deleted, state.attempts())
-        publish(null, remaining)
+        publish(if (settings.originals && !storage.isConfigured()) "storage" else null, remaining)
         return if (remaining > 0) Outcome.MORE else Outcome.DONE
+    }
+
+    private fun recordOriginalError(
+        api: com.sirrlevi.guardian.core.GuardianApi,
+        session: com.sirrlevi.guardian.core.GuardianSession,
+        familyId: String,
+        uid: String,
+        key: String,
+        reason: String
+    ) {
+        try {
+            val raw = api.get(GuardianPaths.mediaItem(familyId, uid, key), session).asObjectOrNull() ?: return
+            val existing = MediaCodec.fromJson(key, raw) ?: return
+            api.put(
+                GuardianPaths.mediaItem(familyId, uid, key),
+                MediaCodec.toJson(existing.copy(originalError = reason.take(180))),
+                session
+            )
+        } catch (e: Exception) {
+            Log.w(TAG, "could not save original-upload error", e)
+        }
     }
 
     private fun item(
@@ -166,9 +261,16 @@ internal object MediaBackupRunner {
     ) {
         if (settings.retentionDays <= 0) return
         try {
+            val storage = FirebaseStorageRest(BuildConfig.FIREBASE_STORAGE_BUCKET)
             val keys = shallowKeys(api.get(GuardianPaths.mediaItems(familyId, uid), session, "shallow=true"))
             val old = MediaPlanner.expired(keys, settings, System.currentTimeMillis()).take(MAX_EXPIRE_PER_RUN)
             for (key in old) {
+                val metadata = api.get(GuardianPaths.mediaItem(familyId, uid, key), session).asObjectOrNull()
+                val original = metadata?.let { MediaCodec.fromJson(key, it) }?.originalPath
+                if (original != null) {
+                    if (!storage.isConfigured()) throw java.io.IOException("Cannot expire original media until FIREBASE_STORAGE_BUCKET is configured.")
+                    storage.delete(session, original)
+                }
                 api.delete(GuardianPaths.mediaItem(familyId, uid, key), session)
                 api.delete(GuardianPaths.mediaBlob(familyId, uid, key), session)
             }

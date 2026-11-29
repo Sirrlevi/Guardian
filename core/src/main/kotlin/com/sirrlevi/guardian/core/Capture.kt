@@ -13,7 +13,8 @@ import java.util.Locale
  */
 
 object CapturePolicy {
-    const val SESSION_MAX_MS = 30 * 60_000L
+    /** No Guardian-imposed timer. Android/child/parent/network lifecycle still ends the capture. */
+    const val SESSION_MAX_MS = 0L
     const val REQUEST_TTL_MS = 10 * 60_000L
     const val COMMAND_TTL_MS = 2 * 60_000L
     /** Parent and child clocks may differ a little; a command is only called expired after this much extra. */
@@ -59,7 +60,7 @@ object CaptureReasons {
         PARENT_STOPPED -> "You stopped the session."
         CHILD_STOPPED -> "$childName stopped sharing."
         SYSTEM_STOPPED -> "Android ended the session, for example from its own screen-sharing control or after a restart."
-        TIMEOUT -> "The session reached its ${CapturePolicy.SESSION_MAX_MS / 60_000L}-minute limit and ended by itself."
+        TIMEOUT -> "The session reached an older Guardian time limit and ended by itself."
         NETWORK -> "The phone was offline for too long, so sharing was ended."
         DECLINED -> "$childName chose not to share."
         EXPIRED -> "The request wasn't answered in time."
@@ -85,7 +86,7 @@ data class CaptureState(
     val sessionId: String? = null,
     /** When the current status began (request sent, sharing started, or session ended). */
     val since: Long = 0L,
-    /** Awaiting: when the request lapses. Active: when the session ends by itself. */
+    /** Awaiting: when the request lapses. Active: zero means no Guardian-imposed time limit. */
     val expiresAt: Long = 0L,
     val live: Boolean = false,
     val reason: String? = null,

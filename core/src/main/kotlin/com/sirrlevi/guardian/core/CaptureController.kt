@@ -78,7 +78,8 @@ class CaptureController(
             val now = clock()
             if (!reconciled) { reconciled = true; reconcileAfterRestart(now) }
             when (state.status) {
-                CaptureStatus.ACTIVE -> if (now >= state.expiresAt) end(CaptureReasons.TIMEOUT, now)
+                // New sessions use expiresAt = 0 (no Guardian timer). Honor an older persisted expiry during migration.
+                CaptureStatus.ACTIVE -> if (state.expiresAt > 0L && now >= state.expiresAt) end(CaptureReasons.TIMEOUT, now)
                 CaptureStatus.AWAITING -> if (now > state.expiresAt) end(CaptureReasons.EXPIRED, now)
                 else -> Unit
             }
@@ -117,7 +118,7 @@ class CaptureController(
             lastNetworkOkAt = now
             setState(
                 CaptureState(
-                    CaptureStatus.ACTIVE, state.sessionId, now, now + CapturePolicy.SESSION_MAX_MS, false, null, width, height,
+                    CaptureStatus.ACTIVE, state.sessionId, now, 0L, false, null, width, height,
                     0L, now, state.notifOk, null, null
                 ), now
             )

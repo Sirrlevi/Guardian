@@ -7,7 +7,8 @@
 3. Add an app in Firebase to obtain the Web API key used by the Identity Toolkit REST API.
 4. Import firebase/database.rules.json into Realtime Database → Rules and publish them.
 5. Add GitHub repository Actions secrets FIREBASE_API_KEY and FIREBASE_DATABASE_URL.
-6. Re-run the Android workflow so the Firebase settings are compiled into both APKs.
+6. For optional original-quality media backup, enable Firebase Storage, create its bucket, add the bucket name as the Actions secret `FIREBASE_STORAGE_BUCKET`, and publish `firebase/storage.rules` in Firebase Console → Storage → Rules.
+7. Re-run the Android workflow so the Firebase settings are compiled into both APKs.
 
 Each Parent and Child installation uses its own Firebase email/password account. The parent creates a time-limited pairing code; the child signs in with a separate child account and enters that code. The parent account owns the family record.
 
@@ -28,6 +29,16 @@ Firebase API keys identify the project; they are not a substitute for database r
 Compatibility: the rules need the current Child app (it sends the invitation code with its member record and registers itself with a patch). A phone paired earlier keeps working. Pairing with an older Child app fails until it is updated. Publishing the rules is a manual step (Realtime Database → Rules); CI does not deploy them.
 
 Residual risks: the 8-digit invitation code can be guessed in theory by a signed-in user for as long as it lives; Firebase rules cannot rate-limit. A compromised child phone can still send false data about itself, because nothing can prove its data is honest.
+
+### Original-quality media backup (optional)
+
+- The existing Shared media feature keeps small image previews and video poster frames in Realtime Database. Original-quality backup is a separate Parent setting and defaults **off**, including for devices upgraded from older versions.
+- When enabled, the Child uploads the unchanged image/video bytes as binary objects to Firebase Storage. The preview remains available for fast gallery browsing; Parent's **Download original** action downloads the original format and quality to a user-selected location.
+- The Child can only read media that Android exposes through its granted shared-media permission. App-private WhatsApp/Instagram storage, protected/view-once items and media outside the granted MediaStore scope are not accessed.
+- Each original is limited to 250 MB. Large files are streamed to and from Storage rather than decoded into memory. Background upload is WorkManager-based and best-effort; Android/OEM battery policies can delay it.
+- To enable the service: create/enable the Firebase Storage bucket in the same Firebase project, add the bucket name (for example `project-id.firebasestorage.app` or the bucket name shown in Firebase Console, **not** a URL or `gs://` prefix) as Actions secret `FIREBASE_STORAGE_BUCKET`, then publish `firebase/storage.rules` through Firebase Console → Storage → Rules. The build remains functional without this secret; previews continue and the Parent is shown that original storage is not configured.
+- The Storage rules let a child account create/replace files and delete expired originals only under a path containing its own device UID. The parent account (family UID) can fetch and delete files under that family's path; listing is not granted. Cloud Storage rules cannot query the existing Realtime Database membership tree, so the rules cannot independently prove that a child UID is a member of the supplied family UID. For stronger server-verifiable family membership than this UID/path convention, add a trusted backend/custom-claims or Firestore membership check before production deployment.
+- Turning original backup on later also attempts to backfill eligible media whose preview was already uploaded. Retention and Parent deletion remove the Storage object when the configured bucket is reachable.
 
 ## Android enrollment and permissions
 
@@ -77,6 +88,12 @@ Keep a secure backup of the keystore and passwords. Never rotate the signing key
 - The first installation must come from the persistent-key signed release. Previously installed debug APKs signed by a different runner key must be uninstalled first; do this before account creation/pairing because uninstalling clears local data.
 - A normal in-place update preserves app-private SharedPreferences and Android Keystore-backed session/token data. Uninstalling the app or clearing its storage does not.
 - Background update checks are best-effort, not instant push delivery. Android can delay periodic work because of battery and network policies. Manual Check for updates is available at any time.
+
+## Approved screen sharing
+
+- New approved capture sessions no longer have Guardian's old 30-minute timer. The active session remains available until the child or parent stops it, Android ends MediaProjection, the service/device stops, or a prolonged connection failure closes it.
+- Each new MediaProjection session still requires the child to approve the request and Android's system screen-capture dialog. Android does not provide a permanent lifetime screen-capture permission token. A visible foreground notification and Stop control remain while sharing is active.
+- The current preview is an image refresh (approximately every 2.5 seconds), not a continuous video/WebRTC stream. It pauses when the Parent preview page is not being viewed and stops when the session ends. Protected screens may remain black.
 
 ## Telegram reports (optional)
 

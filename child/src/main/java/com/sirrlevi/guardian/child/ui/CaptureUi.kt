@@ -41,8 +41,8 @@ fun CaptureRequestDialog(state: CaptureState, onAllow: () -> Unit, onDecline: ()
                 Text("Your parent asked to see your phone's screen.")
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    "If you allow it, Android asks you to confirm, and Guardian shows a notification for as long as your screen is shared. " +
-                        "Your parent can take screenshots or watch a small live preview, for up to ${CapturePolicy.SESSION_MAX_MS / 60_000L} minutes. You can stop at any time.",
+                    "If you allow it, Android asks you to confirm. Guardian keeps a visible notification with a Stop button while sharing is active. " +
+                        "There is no Guardian-set 30-minute timer, but you can stop sharing at any time and Android may end it. A new sharing session needs a new Android approval.",
                     style = MaterialTheme.typography.bodySmall, color = kc.muted
                 )
                 Spacer(Modifier.height(8.dp))
@@ -78,7 +78,7 @@ fun CaptureStatusCard(state: CaptureState, onAllow: () -> Unit, onDecline: () ->
                     when (state.status) {
                         CaptureStatus.ACTIVE ->
                             "Your parent can take screenshots" + (if (state.live) " and is watching a small live preview" else "") +
-                                ". Sharing ends by itself at ${clock(state.expiresAt)}."
+                                ". There is no Guardian-set timer. You can stop it here at any time."
                         CaptureStatus.AWAITING -> "Your parent asked to see your screen. Nothing is shared until you allow it."
                         else -> "Nothing is being shared. Your parent can ask to see your screen, but it only starts if you allow it here and confirm in Android's own dialog."
                     },
