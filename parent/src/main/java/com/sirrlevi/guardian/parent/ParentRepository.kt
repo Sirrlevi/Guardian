@@ -156,6 +156,8 @@ class ParentRepository(context: Context) {
         api.put(GuardianPaths.mediaDeleted(session.uid, deviceId) + "/" + item.key, com.google.gson.JsonPrimitive(System.currentTimeMillis()), session)
         val original = item.originalPath
         if (original != null) {
+            val expected = com.sirrlevi.guardian.core.MediaOriginalPaths.objectPath(session.uid, deviceId, item.key)
+            if (original != expected) throw java.io.IOException("The original file path does not belong to the selected child device.")
             val storage = com.sirrlevi.guardian.core.FirebaseStorageRest(BuildConfig.FIREBASE_STORAGE_BUCKET)
             if (!storage.isConfigured()) {
                 throw java.io.IOException("Cannot delete the original backup because this build has no Firebase Storage bucket configured.")
