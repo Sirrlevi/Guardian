@@ -350,14 +350,13 @@ class CaptureControllerTest {
         assertEquals(CaptureReasons.NETWORK, c.state.reason)
     }
 
-    @Test fun anOldPersistedSessionStillHonorsItsLegacyExpiry() {
+    @Test fun aPersistedCaptureSessionIsNeverResumedAfterProcessRestart() {
         val expiresAt = now + 30 * 60_000L
         store.dbState = CaptureState(CaptureStatus.ACTIVE, "legacy-session", now, expiresAt, heartbeat = now)
         c.poll()
-        now = expiresAt + 1L
-        c.poll()
-        assertEquals(CaptureStatus.ENDED, c.state.status)
-        assertEquals(CaptureReasons.TIMEOUT, c.state.reason)
+        assertEquals("restart reconciliation ends an orphaned capture", CaptureStatus.ENDED, store.dbState?.status)
+        assertEquals(CaptureReasons.SYSTEM_STOPPED, store.dbState?.reason)
+        assertEquals("no stale capture is resumed locally", CaptureStatus.IDLE, c.state.status)
     }
 
     @Test fun parentStopEndsTheSessionAndRemovesTheLiveFrame() {
