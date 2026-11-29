@@ -7,9 +7,9 @@ import java.util.Locale
 /*
  * Shared-media backup: the parts that need no Android types (so they are unit-tested).
  *
- * What is backed up is a resized preview copy (and, for videos, one poster frame), kept in the family's own
- * database. The original file never leaves the child's phone: the database has no room for it, and the app
- * says so wherever a backed-up item is shown.
+ * Compact previews (and video poster frames) are stored in Realtime Database. When the Parent separately
+ * enables original-quality backup, unchanged image/video bytes are stored as private Firebase Storage objects.
+ * Original backup is off by default; files are copied, never moved or deleted from the Child device.
  */
 
 enum class MediaKind(val code: String) {
