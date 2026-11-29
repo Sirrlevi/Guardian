@@ -30,11 +30,11 @@ Read docs/SECURITY_AND_LIMITATIONS.md before enrolling a device.
 1. Configure Firebase Authentication (Email/Password), Realtime Database and the supplied firebase/database.rules.json.
 2. Add Actions secrets FIREBASE_API_KEY and FIREBASE_DATABASE_URL, then push or run the Android workflow.
 3. Optional: enable Firebase Storage, publish `firebase/storage.rules`, and add Actions secret `FIREBASE_STORAGE_BUCKET` (bucket name only) to enable original-quality media backup.
-3. Download both APKs from the latest GitHub Release.
-4. Install Guardian Parent on the parent phone and create a parent account.
-5. Generate an 8-digit pairing code in Guardian Parent.
-6. Install Guardian Child on the supervised device, create a separate child account, enter the code and pair.
-7. On the child device, grant Usage Access and separately approve the VPN prompt if domain filtering is required.
+4. Download both APKs from the latest GitHub Release.
+5. Install Guardian Parent on the parent phone and create a parent account.
+6. Generate an 8-digit pairing code in Guardian Parent.
+7. Install Guardian Child on the supervised device, create a separate child account, enter the code and pair.
+8. On the child device, grant Usage Access and separately approve the VPN prompt if domain filtering is required.
 
 ## Parent policy syntax
 
