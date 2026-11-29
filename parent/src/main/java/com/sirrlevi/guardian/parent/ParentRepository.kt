@@ -151,19 +151,21 @@ class ParentRepository(context: Context) {
 
     /** Deletes both the preview and optional original, then tombstones the item so the phone does not upload it again. */
     fun deleteMedia(session: GuardianSession, deviceId: String, item: MediaItem) {
-        // Tombstone first: if it fails nothing is removed and the parent sees the error; if a later step fails the
-        // phone still knows never to back this file up again.
-        api.put(GuardianPaths.mediaDeleted(session.uid, deviceId) + "/" + item.key, com.google.gson.JsonPrimitive(System.currentTimeMillis()), session)
         val original = item.originalPath
-        if (original != null) {
+        val storage = if (original != null) {
             val expected = com.sirrlevi.guardian.core.MediaOriginalPaths.objectPath(session.uid, deviceId, item.key)
             if (original != expected) throw java.io.IOException("The original file path does not belong to the selected child device.")
-            val storage = com.sirrlevi.guardian.core.FirebaseStorageRest(BuildConfig.FIREBASE_STORAGE_BUCKET)
-            if (!storage.isConfigured()) {
-                throw java.io.IOException("Cannot delete the original backup because this build has no Firebase Storage bucket configured.")
+            com.sirrlevi.guardian.core.FirebaseStorageRest(BuildConfig.FIREBASE_STORAGE_BUCKET).also {
+                if (!it.isConfigured()) {
+                    throw java.io.IOException("Cannot delete the original backup because this build has no Firebase Storage bucket configured.")
+                }
             }
-            storage.delete(session, original)
-        }
+        } else null
+
+        // Validate all external prerequisites before writing the tombstone. A failed Storage check must
+        // leave the existing preview/item visible and retryable.
+        api.put(GuardianPaths.mediaDeleted(session.uid, deviceId) + "/" + item.key, com.google.gson.JsonPrimitive(System.currentTimeMillis()), session)
+        if (original != null && storage != null) storage.delete(session, original)
         api.delete(GuardianPaths.mediaBlob(session.uid, deviceId, item.key), session)
         api.delete(GuardianPaths.mediaItem(session.uid, deviceId, item.key), session)
     }
