@@ -460,6 +460,8 @@ private fun MediaViewer(vm: ParentViewModel, item: MediaItem, deviceName: String
     var note by remember(item.key) { mutableStateOf<String?>(null) }
     var confirmDelete by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
+    var originalBusy by remember { mutableStateOf(false) }
+    var originalFile by remember(item.key) { mutableStateOf<File?>(null) }
     val thumb = remember(item.key) { decodeThumb(item.thumb) }
 
     LaunchedEffect(item.key) {
@@ -470,12 +472,39 @@ private fun MediaViewer(vm: ParentViewModel, item: MediaItem, deviceName: String
         if (data != null && decoded != null) { bytes = data; picture = decoded; phase = 1 } else phase = 2
     }
 
-    val saver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("image/jpeg")) { uri: Uri? ->
+    val previewSaver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("image/jpeg")) { uri: Uri? ->
         val data = bytes
         if (uri != null && data != null) {
             scope.launch(Dispatchers.IO) {
-                val saved = try { context.contentResolver.openOutputStream(uri)?.use { it.write(data); true } ?: false } catch (_: Exception) { false }
-                withContext(Dispatchers.Main) { note = if (saved) "Preview saved." else "Couldn't save the preview." }
+                val saved = try {
+                    context.contentResolver.openOutputStream(uri)?.use { it.write(data); true } ?: false
+                } catch (_: Exception) { false }
+                withContext(Dispatchers.Main) { note = if (saved) "Preview copy saved." else "Couldn't save the preview copy." }
+            }
+        }
+    }
+
+    val originalSaver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(item.mime.ifBlank {
+        if (item.kind == MediaKind.VIDEO) "video/mp4" else "image/jpeg"
+    })) { uri: Uri? ->
+        val file = originalFile
+        if (uri == null || file == null) {
+            file?.delete()
+            originalFile = null
+            originalBusy = false
+        } else {
+            scope.launch(Dispatchers.IO) {
+                val saved = try {
+                    context.contentResolver.openOutputStream(uri)?.use { output ->
+                        FileInputStream(file).use { input -> input.copyTo(output, 256 * 1024) }
+                    } != null
+                } catch (_: Exception) { false }
+                file.delete()
+                withContext(Dispatchers.Main) {
+                    originalFile = null
+                    originalBusy = false
+                    note = if (saved) "Original file saved in its original format and quality." else "Couldn't save the original file."
+                }
             }
         }
     }
@@ -499,7 +528,7 @@ private fun MediaViewer(vm: ParentViewModel, item: MediaItem, deviceName: String
                             Spacer(Modifier.height(12.dp))
                         }
                         Text(
-                            "The full preview couldn't be loaded. Check your connection and open it again" + if (thumb != null) "; the small thumbnail is shown meanwhile." else ".",
+                            "The preview couldn't be loaded. Check your connection and open it again" + if (thumb != null) "; the small thumbnail is shown meanwhile." else ".",
                             style = MaterialTheme.typography.bodyMedium, color = gColors.warning
                         )
                     }
@@ -507,14 +536,28 @@ private fun MediaViewer(vm: ParentViewModel, item: MediaItem, deviceName: String
             }
             Column(Modifier.padding(horizontal = 16.dp)) {
                 val what = if (item.kind == MediaKind.VIDEO) "video" else "photo"
-                val size = if (item.width > 0 && item.height > 0) " · ${item.width}×${item.height}" else ""
+                val size = if (item.width > 0 && item.height > 0) " · \${item.width}×\${item.height}" else ""
                 Text(
-                    "Preview copy (${MediaPlanner.humanBytes(item.previewBytes.toLong())}). The original $what (${MediaPlanner.humanBytes(item.sizeBytes)}$size) stays on $deviceName's phone.",
+                    "Preview copy (\${MediaPlanner.humanBytes(item.previewBytes.toLong())}). Original size: \${MediaPlanner.humanBytes(item.sizeBytes)}$size.",
                     style = MaterialTheme.typography.bodySmall, color = gColors.muted
                 )
-                if (item.kind == MediaKind.VIDEO) {
+                if (item.kind == MediaKind.VIDEO && item.originalPath == null) {
                     Text(
-                        "This is one still frame" + (if (item.durationMs > 0L) " from a ${duration(item.durationMs)} video" else "") + ". The video itself is not backed up.",
+                        "This preview is one still frame" + (if (item.durationMs > 0L) " from a \${duration(item.durationMs)} video" else "") + ". The full video is not backed up yet.",
+                        style = MaterialTheme.typography.bodySmall, color = gColors.muted
+                    )
+                }
+                when {
+                    item.originalPath != null -> Text(
+                        "Original-quality $what is backed up in private Cloud Storage.",
+                        style = MaterialTheme.typography.bodySmall, color = gColors.success
+                    )
+                    item.originalError != null -> Text(
+                        "Original backup failed: \${item.originalError}",
+                        style = MaterialTheme.typography.bodySmall, color = gColors.warning
+                    )
+                    else -> Text(
+                        "Only the preview copy is available. Enable Original-quality files in backup settings for future uploads.",
                         style = MaterialTheme.typography.bodySmall, color = gColors.muted
                     )
                 }
@@ -523,11 +566,33 @@ private fun MediaViewer(vm: ParentViewModel, item: MediaItem, deviceName: String
                 Spacer(Modifier.height(10.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     SoftButton(
-                        "Save preview", { saver.launch("guardian-" + item.key.substringBefore('_') + ".jpg") },
+                        "Save preview", { previewSaver.launch("guardian-preview-" + item.key.substringBefore('_') + ".jpg") },
                         Modifier.weight(1f), enabled = phase == 1, icon = GIcon.Download
                     )
-                    SoftButton("Delete", { confirmDelete = true }, Modifier.weight(1f), enabled = !deleting, color = gColors.danger, icon = GIcon.Trash)
+                    if (item.originalPath != null) {
+                        SoftButton(
+                            if (originalBusy) "Preparing…" else "Download original",
+                            {
+                                if (!originalBusy) {
+                                    originalBusy = true
+                                    scope.launch {
+                                        val file = vm.loadMediaOriginal(item)
+                                        if (file == null) {
+                                            originalBusy = false
+                                            note = "Original file couldn't be downloaded. Check the connection and Firebase Storage configuration."
+                                        } else {
+                                            originalFile = file
+                                            originalSaver.launch(item.name)
+                                        }
+                                    }
+                                }
+                            },
+                            Modifier.weight(1f), enabled = !originalBusy, icon = GIcon.Download
+                        )
+                    }
                 }
+                Spacer(Modifier.height(8.dp))
+                SoftButton("Delete", { confirmDelete = true }, Modifier.fillMaxWidth(), enabled = !deleting && !originalBusy, color = gColors.danger, icon = GIcon.Trash)
             }
         }
     }
@@ -535,15 +600,15 @@ private fun MediaViewer(vm: ParentViewModel, item: MediaItem, deviceName: String
     if (confirmDelete) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
-            title = { Text("Delete this preview?") },
-            text = { Text("This removes the backed-up preview copy from Guardian. The original stays on $deviceName's phone and will not be backed up again.") },
+            title = { Text("Delete this backup?") },
+            text = { Text("This removes the preview and any backed-up original from Guardian, and tells the child phone not to upload this file again. It does not delete the copy on $deviceName's phone.") },
             confirmButton = {
                 TextButton(onClick = {
                     confirmDelete = false
                     deleting = true
                     vm.deleteMedia(item) { done ->
                         deleting = false
-                        if (done) onClose() else note = "Couldn't delete it. Check your connection and try again."
+                        if (done) onClose() else note = "Couldn't delete the backup. Check your connection and try again."
                     }
                 }) { Text("Delete", color = gColors.danger) }
             },
@@ -551,7 +616,6 @@ private fun MediaViewer(vm: ParentViewModel, item: MediaItem, deviceName: String
         )
     }
 }
-
 @Composable
 internal fun ZoomableImage(bitmap: ImageBitmap, description: String) {
     var scale by remember(bitmap) { mutableFloatStateOf(1f) }
