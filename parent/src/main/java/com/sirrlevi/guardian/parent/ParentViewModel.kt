@@ -426,13 +426,28 @@ class ParentViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    /** Downloads the original binary to the app cache; large videos are never buffered in memory. */
+    suspend fun loadMediaOriginal(item: MediaItem): File? {
+        if (item.originalPath.isNullOrBlank()) return null
+        val s0 = session ?: return null
+        val d = device ?: return null
+        return withContext(Dispatchers.IO) {
+            try {
+                val s = repo.fresh(s0); session = s
+                repo.fetchMediaOriginalToFile(s, item)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) { null }
+        }
+    }
+
     fun deleteMedia(item: MediaItem, onDone: (Boolean) -> Unit = {}) {
         val s0 = session ?: return onDone(false)
         val d = device ?: return onDone(false)
         viewModelScope.launch(Dispatchers.IO) {
             val ok = try {
                 val s = repo.fresh(s0); session = s
-                repo.deleteMedia(s, d.id, item.key)
+                repo.deleteMedia(s, d.id, item)
                 true
             } catch (e: CancellationException) {
                 throw e
