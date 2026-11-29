@@ -434,7 +434,7 @@ class ParentViewModel(application: Application) : AndroidViewModel(application) 
         return withContext(Dispatchers.IO) {
             try {
                 val s = repo.fresh(s0); session = s
-                repo.fetchMediaOriginalToFile(s, item)
+                repo.fetchMediaOriginalToFile(s, d.id, item)
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) { null }
