@@ -229,8 +229,9 @@ class CaptureTest {
     }
 
     @Test fun activeSessionWithoutExpiryDoesNotAcquireAGuessedTimeout() {
-        val s = CaptureState(CaptureStatus.ACTIVE, "s", now, 0L, heartbeat = now)
-        val v = CaptureView.of(s, now + 24 * 60 * 60_000L)
+        val later = now + 24 * 60 * 60_000L
+        val s = CaptureState(CaptureStatus.ACTIVE, "s", now, 0L, heartbeat = later)
+        val v = CaptureView.of(s, later)
         assertEquals(CaptureHeadline.SHARING, v.headline)
         assertNull(v.reason)
         assertTrue(v.canShot)
