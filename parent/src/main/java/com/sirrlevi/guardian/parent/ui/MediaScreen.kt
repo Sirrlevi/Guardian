@@ -522,7 +522,7 @@ private fun MediaViewer(vm: ParentViewModel, item: MediaItem, deviceName: String
                     Text(Formats.dateTime(item.createdMs), style = MaterialTheme.typography.titleMedium)
                     Text(item.name, style = MaterialTheme.typography.bodySmall, color = gColors.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                SoftButton("Close", onClose, icon = GIcon.Close)
+                SoftButton("Close", closeViewer, icon = GIcon.Close)
             }
             Box(Modifier.weight(1f).fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
                 when (phase) {
@@ -542,14 +542,14 @@ private fun MediaViewer(vm: ParentViewModel, item: MediaItem, deviceName: String
             }
             Column(Modifier.padding(horizontal = 16.dp)) {
                 val what = if (item.kind == MediaKind.VIDEO) "video" else "photo"
-                val size = if (item.width > 0 && item.height > 0) " · \${item.width}×\${item.height}" else ""
+                val size = if (item.width > 0 && item.height > 0) " · ${item.width}×${item.height}" else ""
                 Text(
-                    "Preview copy (\${MediaPlanner.humanBytes(item.previewBytes.toLong())}). Original size: \${MediaPlanner.humanBytes(item.sizeBytes)}$size.",
+                    "Preview copy (${MediaPlanner.humanBytes(item.previewBytes.toLong())}). Original size: ${MediaPlanner.humanBytes(item.sizeBytes)}$size.",
                     style = MaterialTheme.typography.bodySmall, color = gColors.muted
                 )
                 if (item.kind == MediaKind.VIDEO && item.originalPath == null) {
                     Text(
-                        "This preview is one still frame" + (if (item.durationMs > 0L) " from a \${duration(item.durationMs)} video" else "") + ". The full video is not backed up yet.",
+                        "This preview is one still frame" + (if (item.durationMs > 0L) " from a ${duration(item.durationMs)} video" else "") + ". The full video is not backed up yet.",
                         style = MaterialTheme.typography.bodySmall, color = gColors.muted
                     )
                 }
@@ -559,7 +559,7 @@ private fun MediaViewer(vm: ParentViewModel, item: MediaItem, deviceName: String
                         style = MaterialTheme.typography.bodySmall, color = gColors.success
                     )
                     item.originalError != null -> Text(
-                        "Original backup failed: \${item.originalError}",
+                        "Original backup failed: ${item.originalError}",
                         style = MaterialTheme.typography.bodySmall, color = gColors.warning
                     )
                     else -> Text(
