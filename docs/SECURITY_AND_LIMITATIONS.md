@@ -7,7 +7,7 @@
 3. Add an app in Firebase to obtain the Web API key used by the Identity Toolkit REST API.
 4. Import firebase/database.rules.json into Realtime Database → Rules and publish them.
 5. Add GitHub repository Actions secrets FIREBASE_API_KEY and FIREBASE_DATABASE_URL.
-6. For optional original-quality media backup, enable Firebase Storage, create its bucket, add the bucket name as the Actions secret `FIREBASE_STORAGE_BUCKET`, and publish `firebase/storage.rules` in Firebase Console → Storage → Rules.
+6. For optional original-quality media backup, upgrade the Firebase project to the **Blaze (pay-as-you-go) plan** (Cloud Storage for Firebase requires Blaze as of February 3, 2026), enable Firebase Storage, create its bucket, add the bucket name as the Actions secret `FIREBASE_STORAGE_BUCKET`, and publish `firebase/storage.rules` in Firebase Console → Storage → Rules. Storage has no-cost usage allowances on Blaze, but usage beyond them can be billed.
 7. Re-run the Android workflow so the Firebase settings are compiled into both APKs.
 
 Each Parent and Child installation uses its own Firebase email/password account. The parent creates a time-limited pairing code; the child signs in with a separate child account and enters that code. The parent account owns the family record.
