@@ -20,6 +20,8 @@ Guardian is an Android parental-control project with two separate applications:
 - The child VPN shows Android's normal VPN indicator and a persistent notification. It filters configured IPv4 DNS-over-UDP queries.
 - App suspension is implemented with DevicePolicyManager and is deliberately gated on actual Device Owner status.
 - WorkManager performs policy and usage sync about every 15 minutes when Android permits background work.
+- Shared media keeps compact previews in Realtime Database; optional original-quality photo/video backup uses Firebase Storage and is off by default.
+- Approved screen preview has no Guardian-imposed 30-minute cap, but every new Android MediaProjection session still requires child approval and Android's system consent. The current preview refreshes images every few seconds; it is not a continuous video stream.
 
 ## Quick setup
 
@@ -27,6 +29,7 @@ Read docs/SECURITY_AND_LIMITATIONS.md before enrolling a device.
 
 1. Configure Firebase Authentication (Email/Password), Realtime Database and the supplied firebase/database.rules.json.
 2. Add Actions secrets FIREBASE_API_KEY and FIREBASE_DATABASE_URL, then push or run the Android workflow.
+3. Optional: enable Firebase Storage, publish `firebase/storage.rules`, and add Actions secret `FIREBASE_STORAGE_BUCKET` (bucket name only) to enable original-quality media backup.
 3. Download both APKs from the latest GitHub Release.
 4. Install Guardian Parent on the parent phone and create a parent account.
 5. Generate an 8-digit pairing code in Guardian Parent.
