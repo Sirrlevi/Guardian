@@ -37,6 +37,8 @@ data class MediaSettings(
     val retentionDays: Int = 30,
     val images: Boolean = true,
     val videos: Boolean = true,
+    /** Upload original binary files to Firebase Storage as well as the small RTDB preview. Off by default. */
+    val originals: Boolean = false,
     /** Only media added to the phone after this moment is considered. Set when backup is switched on. */
     val enabledAt: Long = 0L,
     val updatedAt: Long = 0L
@@ -51,6 +53,7 @@ object MediaSettingsCodec {
         addProperty("keep", normalizeRetention(s.retentionDays))
         addProperty("img", s.images)
         addProperty("vid", s.videos)
+        addProperty("orig", s.originals)
         addProperty("since", s.enabledAt)
         addProperty("ts", s.updatedAt)
     }
@@ -64,6 +67,7 @@ object MediaSettingsCodec {
             retentionDays = normalizeRetention(int(o, "keep", 30)),
             images = bool(o, "img", true),
             videos = bool(o, "vid", true),
+            originals = bool(o, "orig", false),
             enabledAt = long(o, "since", 0L),
             updatedAt = long(o, "ts", 0L)
         )
@@ -93,6 +97,14 @@ data class MediaCandidate(
     val height: Int,
     val durationMs: Long
 )
+
+/** Stable, private Cloud Storage object path for one original file. */
+object MediaOriginalPaths {
+    fun objectPath(familyId: String, deviceId: String, mediaKey: String): String {
+        require(familyId.isNotBlank() && deviceId.isNotBlank() && MediaIds.isValidKey(mediaKey))
+        return "families/$familyId/devices/$deviceId/media-originals/$mediaKey"
+    }
+}
 
 object MediaIds {
     /** Same file seen twice (re-scan, copy in another folder) gives the same fingerprint. */
@@ -145,7 +157,9 @@ data class MediaItem(
     val previewBytes: Int,
     val chunks: Int,
     /** Tiny base64 JPEG for the grid. */
-    val thumb: String?
+    val thumb: String?,
+    /** Full original stored as a binary Cloud Storage object; null when only the preview exists. */
+    val originalPath: String? = null
 )
 
 object MediaCodec {
@@ -164,6 +178,7 @@ object MediaCodec {
         addProperty("pb", i.previewBytes)
         addProperty("cn", i.chunks)
         if (i.thumb != null) addProperty("th", i.thumb)
+        if (i.originalPath != null) addProperty("op", i.originalPath)
     }
 
     fun fromJson(key: String, o: JsonObject): MediaItem? = try {
@@ -182,7 +197,8 @@ object MediaCodec {
             reason = o.get("why")?.asString,
             previewBytes = o.get("pb")?.asInt ?: 0,
             chunks = o.get("cn")?.asInt ?: 0,
-            thumb = o.get("th")?.asString
+            thumb = o.get("th")?.asString,
+            originalPath = o.get("op")?.asString?.takeIf { it.isNotBlank() }
         )
     } catch (_: Exception) { null }
 }
