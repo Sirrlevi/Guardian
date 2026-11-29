@@ -3,6 +3,8 @@ name: Android Build and Release
 on:
   push:
     branches: [main, master]
+  pull_request:
+    branches: [main]
   workflow_dispatch:
     inputs:
       signing_selftest:
@@ -256,7 +258,7 @@ jobs:
           retention-days: 3
 
       - name: Publish debug build as a pre-release (testing only)
-        if: steps.signing.outputs.ready != 'true'
+        if: github.event_name == 'push' && steps.signing.outputs.ready != 'true'
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -279,7 +281,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Publish latest signed APK release
-        if: steps.signing.outputs.ready == 'true' && steps.signing.outputs.selftest != 'true'
+        if: github.event_name == 'push' && steps.signing.outputs.ready == 'true' && steps.signing.outputs.selftest != 'true'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: guardian-v1.0.${{ github.run_number }}
@@ -297,7 +299,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Summarize published release
-        if: steps.signing.outputs.ready == 'true' && steps.signing.outputs.selftest != 'true'
+        if: github.event_name == 'push' && steps.signing.outputs.ready == 'true' && steps.signing.outputs.selftest != 'true'
         run: |
           {
             echo "### Signed release published"
