@@ -51,6 +51,11 @@ class FirebaseStorageRest(private val bucket: String) {
             start.setRequestProperty("X-Goog-Upload-Command", "start")
             start.setRequestProperty("X-Goog-Upload-Header-Content-Type", contentType)
             start.setRequestProperty("X-Goog-Upload-Header-Content-Length", sizeBytes.toString())
+            start.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            start.doOutput = true
+            val metadata = """{"name":"$objectPath","contentType":"$contentType"}""".toByteArray(Charsets.UTF_8)
+            start.setFixedLengthStreamingMode(metadata.size)
+            start.outputStream.use { it.write(metadata); it.flush() }
 
             val code = start.responseCode
             if (code !in 200..299) throw IOException("Firebase Storage could not start the upload (HTTP $code).")
