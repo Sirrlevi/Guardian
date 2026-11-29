@@ -155,7 +155,10 @@ class ParentRepository(context: Context) {
         val original = item.originalPath
         if (original != null) {
             val storage = com.sirrlevi.guardian.core.FirebaseStorageRest(BuildConfig.FIREBASE_STORAGE_BUCKET)
-            if (storage.isConfigured()) storage.delete(session, original)
+            if (!storage.isConfigured()) {
+                throw java.io.IOException("Cannot delete the original backup because this build has no Firebase Storage bucket configured.")
+            }
+            storage.delete(session, original)
         }
         api.delete(GuardianPaths.mediaBlob(session.uid, deviceId, item.key), session)
         api.delete(GuardianPaths.mediaItem(session.uid, deviceId, item.key), session)
