@@ -53,12 +53,19 @@ class FirebaseStorageRest(private val bucket: String) {
             start.setRequestProperty("X-Goog-Upload-Header-Content-Length", sizeBytes.toString())
             start.setRequestProperty("Content-Type", "application/json; charset=utf-8")
             start.doOutput = true
-            val metadata = """{"name":"$objectPath","contentType":"$contentType"}""".toByteArray(Charsets.UTF_8)
+            val metadata = com.google.gson.JsonObject().apply {
+                addProperty("name", objectPath)
+                addProperty("contentType", contentType)
+            }.toString().toByteArray(Charsets.UTF_8)
             start.setFixedLengthStreamingMode(metadata.size)
             start.outputStream.use { it.write(metadata); it.flush() }
 
             val code = start.responseCode
             if (code !in 200..299) throw IOException("Firebase Storage could not start the upload (HTTP $code).")
+            val uploadStatus = start.getHeaderField("X-Goog-Upload-Status")
+            if (!uploadStatus.isNullOrBlank() && !uploadStatus.equals("active", ignoreCase = true)) {
+                throw IOException("Firebase Storage did not activate the resumable upload (status $uploadStatus).")
+            }
             uploadUrl = start.getHeaderField("X-Goog-Upload-URL")
                 ?: start.getHeaderField("Location")
                 ?: throw IOException("Firebase Storage did not return an upload session.")
